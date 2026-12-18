@@ -346,6 +346,32 @@ void testSampleCollectorGating() {
 
 // ---------------- Benchmarker ----------------
 
+void testYawn() {
+    Behavior b;
+    GeomFeatures g;
+    g.faceValid = true;
+    auto sample = [&](int ms, float mar) {
+        g.mar = mar;
+        return b.step(ms, {}, g, {}, {});
+    };
+    for (int t = 100; t <= 1500; t += 100)
+        FG_CHECK(sample(t, .33f).yawns == 0);
+    sample(1600, .41f);
+    for (int t = 1700; t <= 2900; t += 100)
+        FG_CHECK(sample(t, t == 2100 ? -1.f : .32f).yawns == 0);
+    FG_CHECK(sample(3000, .42f).yawns == 1);
+    for (int t = 3100; t <= 4700; t += 100)
+        FG_CHECK(sample(t, .5f).yawns == 1);
+    FG_CHECK(sample(5000, .05f).mouthMs == 0);
+    for (int t = 5100; t <= 5700; t += 100)
+        sample(t, .42f);
+    FG_CHECK(sample(6100, .42f).mouthMs == 0);
+    for (int t = 6200; t <= 7300; t += 100)
+        sample(t, .42f);
+    auto second = sample(7400, .42f);
+    FG_CHECK(second.yawns == 2 && second.events.empty());
+}
+
 void testBehavior() {
     Preferences p;
     GeomFeatures g;
@@ -433,6 +459,7 @@ int main(int argc, char** argv) {
         {"FocusClassifier", testFocusClassifierSynthetic},
         {"SampleCollector", testSampleCollectorGating},
         {"Behavior", testBehavior},
+        {"Yawn", testYawn},
         {"Benchmarker", testBenchmarkerSmokeAllSuites},
     };
     for (const TestCase& c : cases) {

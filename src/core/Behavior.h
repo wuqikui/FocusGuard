@@ -21,6 +21,9 @@ struct Observation {
 struct Trends {
     float perclos = -1, validSeconds = 0;
     int blinks = 0, yawns = 0, blinkMs = 0;
+    static constexpr int yawnMs = 1200;
+    static constexpr float mouthOpen = .38f;
+    int mouthMs = 0;
     bool tired = false;
     std::vector<EventRecord> events;
 };
@@ -40,6 +43,8 @@ class Behavior {
     int64_t previous_ = 0, shut_ = 0;
     int previousEye_ = -1;
     std::array<int64_t, 9> since_{}, last_{};
-    bool yawning_ = false;
+    int64_t lastWide_ = 0;
+    int mouthMs_ = 0;
+    bool previousWide_ = false;
 };
 } // namespace fg

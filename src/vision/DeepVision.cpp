@@ -110,7 +110,10 @@ GeomFeatures DeepVision::detect(const Mat& frame, Rect& face) {
     auto dist = [&](int a, int b) { return float(norm(p[a] - p[b])); };
     g.eyeRects.clear();
     g.usableEyes = false;
-    if (dist(60, 72) < face.width * .32f || dist(88, 92) < 5)
+    // 打哈欠时可能眯眼，先独立计算内唇开合度。
+    if (dist(88, 92) >= 5)
+        g.mar = (dist(89, 95) + dist(90, 94) + dist(91, 93)) / (3 * dist(88, 92));
+    if (dist(60, 72) < face.width * .32f)
         return g;
     float sum = 0, prediction = 0;
     for (int i : {60, 68}) {
@@ -126,7 +129,6 @@ GeomFeatures DeepVision::detect(const Mat& frame, Rect& face) {
         g.eyeRects.push_back(eye);
     }
     g.ear = sum / 2;
-    g.mar = (dist(89, 95) + dist(90, 94) + dist(91, 93)) / (3 * dist(88, 92));
     estimatePose(g, frame.size());
     g.eyesValid = true;
     g.eyeAngleDeg = g.roll;

@@ -57,7 +57,7 @@ Trends Behavior::step(int64_t t, const Observation& o, const GeomFeatures& g, co
         shut_ = 0;
         since_.fill(0);
         previousEye_ = -1;
-        yawning_ = false;
+        lastWide_ = mouthMs_ = 0;
     }
     if (previousEye_ >= 0 && o.eye >= 0 && dt > 0)
         window_.push_back({t, dt, previousEye_ == 0});
@@ -109,13 +109,28 @@ Trends Behavior::step(int64_t t, const Observation& o, const GeomFeatures& g, co
         }
         return true;
     };
-    bool wide = g.mar > .48f;
-    if (!wide)
-        yawning_ = false;
-    if (hold(FocusEvent::Yawn, wide && !yawning_, 1600, 0)) {
-        yawns_.push_back(t);
-        yawning_ = true;
+    // 双阈值避免临界抖动。短暂丢点只暂停，缺失时长不计入张口时间。
+    if (t - lastWide_ > 250) {
+        lastWide_ = mouthMs_ = 0;
+        previousWide_ = false;
     }
+    const bool wide = g.faceValid && g.mar >= (lastWide_ ? .28f : Trends::mouthOpen);
+    if (wide) {
+        lastWide_ = t;
+        if (previousWide_ && mouthMs_ < Trends::yawnMs) {
+            mouthMs_ += int(dt);
+            if (mouthMs_ >= Trends::yawnMs) {
+                yawns_.push_back(t);
+                auto& last = last_[static_cast<int>(FocusEvent::Yawn)];
+                if (!last || t - last >= p.cooldown * 1000) {
+                    result.events.push_back({FocusEvent::Yawn, t, g.mar});
+                    last = t;
+                }
+            }
+        }
+    }
+    previousWide_ = wide;
+    result.mouthMs = mouthMs_;
     result.yawns = int(yawns_.size());
     result.tired = result.perclos >= 25 || result.yawns >= 3;
     hold(FocusEvent::Fatigue, g.faceValid && o.eye >= 0 && result.tired, 3000, result.perclos);

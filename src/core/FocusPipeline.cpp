@@ -195,6 +195,18 @@ void FocusPipeline::run(std::stop_token st) try {
                                   .arg(percent)
                                   .arg(stats.blinks)
                                   .arg(stats.yawns);
+                eye += "\n嘴部开合  ";
+                if (geom.mar < 0)
+                    eye += "未定位";
+                else {
+                    eye += QString::number(geom.mar, 'f', 2) + "    ";
+                    if (stats.mouthMs >= Trends::yawnMs)
+                        eye += "本次已计入";
+                    else if (stats.mouthMs > 0)
+                        eye += QString("张口 %1 / 1.2 秒").arg(stats.mouthMs / 1000., 0, 'f', 1);
+                    else
+                        eye += "达到 0.38 开始计时";
+                }
                 QString pose = geom.pose ? QString("转头 %1°    俯仰 %2°    歪头 %3°")
                                                .arg(qRound(geom.yaw - p.yaw))
                                                .arg(qRound(geom.pitch - p.pitch))

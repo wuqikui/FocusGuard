@@ -69,7 +69,7 @@ Settings::Settings(FocusPipeline& pipe, QWidget* parent) : QWidget(parent) {
                             "持续闭眼",
                             "头姿偏移",
                             "久坐休息 · 离席满 1 分钟重置",
-                            "疑似哈欠 · 持续张口 1.6 秒",
+                            "疑似哈欠 · 有效张口 1.2 秒",
                             "疲劳趋势升高",
                             "低头且附近有手机 · 自习 2 秒，其他 4 秒",
                             "肩线倾斜超过 14° 持续 6 秒"};
