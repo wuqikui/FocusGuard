@@ -1,0 +1,11 @@
+/build*/
+/opencv-build/
+/.qtcreator/
+*.user
+*.log
+*.yml
+*.yaml
+/data/
+/models/
+*.exe
+*.dll
