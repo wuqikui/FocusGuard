@@ -1,45 +1,45 @@
-# FocusGuard CPU
+# FocusGuard 3 · 本地视觉监测
 
-Windows 本地摄像头工作台，使用 Qt 6、OpenCV 和 C++20。通过人脸定位、双眼几何和个人 PCA + SVM 分类器估计眼态与头姿。实时分析、训练、基准测试均在 CPU 上运行，不需要 CUDA。应用不上传画面。
+Qt 6 Widgets、C++20 与 OpenCV 4.13。推理在 CPU 上完成，不需要 Python、CUDA 或其他推理框架。摄像头画面只在内存中处理，应用不联网。
 
-## 首次使用
+## 直接使用
 
-1. 进入 **样本与训练**，点击 **开启训练预览**。这会结束当前监测。请保持单人正面入镜，确认两个小框覆盖眼睛。若按钮不可用，查看预览下方的光线、距离和人脸提示。
-2. 点击 **采集睁眼样本**，保持睁眼。准备 2 秒后采集 3 秒，自动停止。再点 **采集闭眼样本**，立即自然闭眼，保持约 5 秒，结束时有系统提示音。随时可以再次点击停止。每个有效帧贡献两条，帧间隔至少 150 毫秒。闭眼标签由你的操作指定。
-3. 每类至少 24 条后点击 **训练模型**。建议两类各录几轮，在相同光线下略微调整距离，保持数量接近。验证集按类别留出前约 20% 的样本，两类各自的命中率均须高于一半才能替换模型。相邻帧高度相关，页面准确率不能代表跨场景表现。
-4. 回到 **实时监测**，开启监测。先自然眨眼，再持续闭眼约 2 秒后查看记录。若经常判断错误，检查取景、眼镜反光与标签，清空内存样本后重新采集。监测不会自动给画面打标签。
+本机从 `build-smart/FocusGuard.exe` 启动。请保留同目录的 DLL、platforms 和 models。旧版 build-cpu 使用旧算法。
 
-## 状态和提醒
+1. **实时监测**  选择编程、阅读、网课或自习，点击「开始监测」。以最大人脸为目标，建议单人正面入镜，让双肩也出现在画面内。切换工作场景无需重启。阅读允许低头，网课对转头更敏感，自习允许适当低头并缩短手机提醒时间。
+2. **校准与训练**  内置模型可以直接使用。若经常误判，开启训练预览，按 5 个步骤各保持约 5 秒。自然睁眼、向两侧转头、低头和闭眼的中位数用于设置个人眼态与头姿基准。与校准时相比，人脸明显变大时还会提示调整距离。校准失败不会覆盖原值。预览会结束当前监测，切出页面时自动停采。
+3. **可选训练**  点击相应标签后保持睁眼或闭眼 5 秒，前 2 秒用于准备，随后每帧最多增加两条，采样间隔至少 150 毫秒。结束时系统提示音响起。两类各满 24 条可训练 PCA + SVM，建议在相近光照下各采多轮。每类前约 20% 用于验证，任何一类命中率不超过一半时不更新模型。连续帧相关度高，验证准确率不能代表跨场景精度。
+4. **提醒设置**  可关闭手机和坐姿分析以降低 CPU 负载，或显示关键点及肩线。可调整提醒时间和各项桌面通知，状态栏有总开关。关闭通知仍会记录事件。系统可能屏蔽通知。
+5. 如需保留本次会话统计，在下一次监测前从文件菜单导出，目录为 `data/sessions`。工具菜单保留独立的 CPU 基准测试，运行时会占用算力。
 
-| 检测项 | 条件 | 显示位置 |
-| --- | --- | --- |
-| 疑似离席、回座 | 连续 4 秒未见人脸、再次检出人脸 | 事件记录 |
-| 头姿偏移 | 双眼连线滚转或位置明显偏移持续 3 秒 | 事件记录 |
-| 持续闭眼 | 已训练且双眼一致判闭持续 1.5 秒 | 事件记录、可选桌面通知 |
-| 久坐 | 连续工作 45 分钟，离席满 1 分钟后回座重置 | 事件记录、可选桌面通知 |
+## 如何理解结果
 
-桌面通知开关在状态栏和托盘菜单中。系统可能屏蔽通知。重新开始监测会重置本次会话，需保留统计时请先从文件菜单导出。专注趋势需要有效的模型评分，未知帧不计入平均分。
+- 眼态综合眼睑开合度、双眼 CNN 输出和可选个人模型。未知帧暂停评分。闭眼持续 1.5 秒、头姿偏移 3 秒、未见人脸 4 秒、连续工作 45 分钟为默认触发条件，离席满 1 分钟后回座重置工时。
+- 最近 60 秒中累计至少 15 秒有效眼态后显示闭眼时间占比。70 至 500 毫秒的闭眼后睁开计作一次眨眼。连续张口约 1.6 秒记为疑似哈欠。闭眼占比达到 25% 或近期疑似哈欠至少 3 次，趋势升高持续 3 秒后提醒。所有阈值均为启发式规则。
+- 手机和人体姿态在独立任务中低频检测，旧结果最多保留 1.4 秒。持续低头且手机靠近脸部才触发手机提醒。肩线倾斜超过 14° 持续 6 秒会提醒。双肩不在取景范围时无法判断坐姿。
+- 头部朝向不能直接代表视线或注意力。说话、眼镜反光、遮挡、多人切换、镜头倾斜等会影响判断。专注评分只反映眼态与头姿，疲劳趋势供日常休息参考。
+- 个人设置和校准值通过 QSettings 保存在当前用户下。训练成功后写入 `models/focus_model_v3.yml`。样本仅手动保存。v3 按关键点重新裁剪，旧样本及模型请重新采集训练。清空样本不删除个人模型，可在提醒设置关闭个人模型参与判定。
 
-人脸检测取最大人脸。眼区按人脸比例裁剪，闭眼时即使 Haar 没找到两个眼睛也能采集。裁剪位置只适合近正脸，明显侧脸、低头、遮挡、反光会影响结果。头姿和眼态不能直接测出视线方向、注意力或疲劳程度。
+## 编译
 
-## 文件和隐私
+本机环境为 Windows、Qt 6.8.3、MinGW 13.1、CMake 与 Ninja。Qt 与 OpenCV 的架构和编译器必须兼容。使用 Qt MinGW 命令行，确保编译器、Qt、CMake、Ninja 已加入 PATH。
 
-以程序所在目录为准。训练成功时写入 `models/focus_model_v2.yml`。眼区特征和标签默认只保存在内存，手动保存才写入样本文件。旧版眼框尺寸规则不同，请重新采集并训练。导出的统计位于 `data/sessions`。请将程序放在可写目录，妥善保管样本、个人模型和会话数据。
-
-## 编译与测试
-
-本机验证环境为 Windows、Qt 6.8.3 Widgets、MinGW 13.1、OpenCV 4.13、CMake 和 Ninja。Qt 和 OpenCV 必须使用兼容的编译器和架构。仓库不含 Qt、OpenCV 或第三方级联文件。
-
-在 Qt MinGW 环境中，将 Ninja、CMake、MinGW 和 Qt 的 bin 目录加入 PATH。以下示例需替换为自己的路径。OpenCV_DIR 指向含 OpenCVConfig.cmake 的目录，FG_CASCADE_SRC_DIR 指向 OpenCV 源码中的 data/haarcascades。
+保留原 opencv-build。项目优先识别同级 build-opencv-dnn 中带有 dnn、calib3d 的 4.13 库。若需重建该库，可从项目根目录使用本机的完整 OpenCV 源码包。
 
 ```powershell
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/mingw_64 -DOpenCV_DIR=C:/opencv-build -DFG_CASCADE_SRC_DIR=C:/opencv/sources/data/haarcascades
-cmake --build build -j 4
-ctest --test-dir build --output-on-failure
-windeployqt --release build/FocusGuard.exe
-./build/FocusGuard.exe
+cmake -S ../3rdparty/opencv-4.13.0/sources -B build-opencv-dnn -G Ninja -DCMAKE_BUILD_TYPE=Release "-DBUILD_LIST=core,imgproc,imgcodecs,videoio,highgui,objdetect,ml,calib3d,dnn" -DBUILD_opencv_world=ON -DBUILD_EXAMPLES=OFF -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_opencv_apps=OFF -DWITH_OPENCL=OFF -DWITH_MSMF=OFF -DWITH_FFMPEG=OFF -DWITH_IPP=OFF -DWITH_ITT=OFF -DWITH_ADE=OFF -DWITH_DIRECTML=OFF -DWITH_DIRECTX=OFF -DWITH_OPENEXR=OFF -DWITH_OPENJPEG=OFF -DWITH_TIFF=OFF -DWITH_WEBP=OFF -DWITH_JASPER=OFF -DCPU_DISPATCH=AVX2 -DENABLE_PRECOMPILED_HEADERS=ON "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG"
+cmake --build build-opencv-dnn --target opencv_world -j 6
 ```
 
-运行时需要可找到 OpenCV DLL。CMake 从级联目录复制 haarcascade_frontalface_alt2.xml 和 haarcascade_eye.xml 到 build/models。若未复制，请检查配置和文件名。摄像头默认索引 0，优先 DirectShow，失败时尝试自动后端。摄像头报错请检查系统权限、其他程序占用和 OpenCV 视频后端。
+模型不随源码入库。在项目根目录运行 `./tools/Get-Weights.ps1` 下载缺失的公开权重并校验已有文件。加 `-VerifyOnly` 仅做离线校验。也可以手动准备模型。将 [权重清单](tools/weights.tsv) 的五个文件放入根目录 models，保持清单中的本地文件名，先核对 SHA-256，再配置应用。下载来源与网络结构见 [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet)、[PFLD](https://github.com/yakhyo/face-landmark-detection)、[OCEC](https://github.com/PINTO0309/OCEC) 和 [YOLOv8 导出文件](https://github.com/CVHub520/X-AnyLabeling/releases)。如需公开分发请分别核对上游权重及代码授权。
 
-可在配置时追加 `-DFG_TEST_PHOTO=C:/opencv/sources/samples/data/lena.jpg`，启用离线 Qt 训练页测试。它使用一张本地照片代替摄像头，验证准备时间、两个标签的计数、训练解锁及关闭预览。它不验证真人眼态分类精度，也不生成个人模型。
+```powershell
+cmake -S . -B build-smart -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/mingw_64 -DFG_TEST_PHOTO=../3rdparty/opencv-4.13.0/sources/samples/data/lena.jpg
+cmake --build build-smart -j 6
+ctest --test-dir build-smart --output-on-failure
+windeployqt --release build-smart/FocusGuard.exe
+```
+
+按本机环境替换 Qt 路径。可用 OpenCV_DIR 指向其他兼容构建，FG_CASCADE_SRC_DIR 指向 OpenCV 源码的 data/haarcascades。Qt Creator 建议使用独立构建目录，以免旧版 DLL 遮蔽新版。
+
+FG_TEST_PHOTO 为可选的单人测试图。测试覆盖模型实际前向、逻辑与持久化、三个页面和离线模拟采集。两类采集使用同一张照片测试标签分流，不对真人准确率作出结论。

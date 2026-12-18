@@ -28,6 +28,7 @@
 #include <QImage>
 
 #include "core/CaptureWorker.h"
+#include "core/Behavior.h"
 #include "core/FrameQueue.h"
 #include "core/FocusLogic.h"
 #include "core/FocusTypes.h"
@@ -41,10 +42,9 @@ namespace fg {
 
 class FocusPipeline : public QObject {
     Q_OBJECT
-public:
+  public:
     // cascadeDir: 级联模型目录（含 frontalface_alt2.xml 与 eye.xml）
-    explicit FocusPipeline(const std::string& cascadeDir,
-                           QObject* parent = nullptr);
+    explicit FocusPipeline(const std::string& cascadeDir, QObject* parent = nullptr);
     ~FocusPipeline() override;
 
     FocusPipeline(const FocusPipeline&) = delete;
@@ -55,87 +55,76 @@ public:
     bool previewOnly() const { return previewOnly_; }
     void stop();
     bool isRunning() const noexcept { return running_.load(); }
-    bool trackerAvailable() const noexcept { return tracker_.available(); }
+    bool trackerAvailable() const noexcept { return deep_.available() || tracker_.available(); }
+
+    Preferences options() const {
+        std::lock_guard lock(optionMutex_);
+        return options_;
+    }
+    void configure(const Preferences& p);
+    const DeepVision& models() const { return deep_; }
 
     // ---- 样本采集（委托 SampleCollector）----
     void setCaptureMode(int mode) { collector_.setMode(mode); }
-    int  sampleCount(int label) const { return collector_.countOf(label); }
+    int sampleCount(int label) const { return collector_.countOf(label); }
     void clearSamples() { collector_.clear(); }
-    bool saveSamples(const std::string& path) const {
-        return collector_.save(path);
-    }
+    bool saveSamples(const std::string& path) const { return collector_.save(path); }
     bool loadSamples(const std::string& path) { return collector_.load(path); }
 
     // ---- 训练（委托 TrainingController）----
-    void trainAsync();                        // 后台训练，结果经信号返回
+    void trainAsync(); // 后台训练，结果经信号返回
     bool isTraining() const noexcept { return trainer_.isTraining(); }
-    bool saveModel(const std::string& path) const {
-        return classifier_.save(path);
-    }
+    bool saveModel(const std::string& path) const { return classifier_.save(path); }
     bool loadModel(const std::string& path) { return classifier_.load(path); }
     bool modelTrained() const noexcept { return classifier_.isTrained(); }
 
     // ---- UI 状态查询（线程安全，内部转发 FocusLogic / FPS 统计）----
     float focusScore() const { return logic_.focusScore(); }
-    bool  isAway() const { return logic_.isAway(); }
-    std::int64_t continuousWorkMs(std::int64_t nowMs) const {
-        return logic_.continuousWorkMs(nowMs);
-    }
+    bool isAway() const { return logic_.isAway(); }
+    std::int64_t continuousWorkMs(std::int64_t nowMs) const { return logic_.continuousWorkMs(nowMs); }
     std::vector<FocusLogic::SeriesPoint> series(std::int64_t lastMs) const {
         return logic_.series(lastMs);
     }
-    std::vector<FocusLogic::MinuteStat> minuteSeries() const {
-        return logic_.minuteSeries();
-    }
+    std::vector<FocusLogic::MinuteStat> minuteSeries() const { return logic_.minuteSeries(); }
 
-    double captureFps() const noexcept {
-        return captureFps_.load(std::memory_order_relaxed);
-    }
-    double inferFps() const noexcept {
-        return inferFps_.load(std::memory_order_relaxed);
-    }
+    double captureFps() const noexcept { return captureFps_.load(std::memory_order_relaxed); }
+    double inferFps() const noexcept { return inferFps_.load(std::memory_order_relaxed); }
 
-signals:
+  signals:
+    void trends(QString eyes, QString pose, QString scene, QString fatigue);
+    void calibrationFrame(float ear, float pitch, float yaw, float roll, float width);
     void diagnostics(const QString& status, bool ready);
-    void previewReady(const QImage& frame, bool faceFound, bool eyesOpen,
-                      float focusScore);
+    void previewReady(const QImage& frame, bool faceFound, bool eyesOpen, float focusScore);
     void eventRaised(int eventType, qint64 timestampMs, double detail);
     void cameraError(const QString& message);
     void samplesChanged(int openCount, int closedCount);
-    void trainFinished(bool ok, const QString& message, double accuracy,
-                       int pcaDims);
+    void trainFinished(bool ok, const QString& message, double accuracy, int pcaDims);
 
-private:
-    // 单帧眼部判定结果
-    struct EyeState {
-        bool  open  = true;
-        float score = 1.0f;   // 睁眼置信度 [0,1]
-    };
-
-    void run(std::stop_token st);             // 管线线程主体
-    // 眼部状态判定：无模型或双眼预测不一致时返回未知
-    EyeState decideEyeState(const cv::Mat& frame, const GeomFeatures& geom) const;
-    // 分心评分：视线偏移与头姿偏转的归一化最大值
-    static float computeDistract(const GeomFeatures& geom);
+  private:
+    void run(std::stop_token st);
+    int personalEye(const cv::Mat&, const GeomFeatures&) const;
+    DeepVision deep_;
+    mutable std::mutex optionMutex_;
+    Preferences options_;
 
     // ---- 成员顺序即生命周期契约（后声明者先析构）----
-    FrameQueue        queue_{1};   // 有界队列：满时丢最旧帧
-    FaceTracker       tracker_;
-    FeatureExtractor  extractor_;
-    FocusClassifier   classifier_; // 须晚于 trainer_ 析构（训练线程引用它）
-    SampleCollector   collector_;
+    FrameQueue queue_{1}; // 有界队列：满时丢最旧帧
+    FaceTracker tracker_;
+    FeatureExtractor extractor_;
+    FocusClassifier classifier_; // 须晚于 trainer_ 析构（训练线程引用它）
+    SampleCollector collector_;
     TrainingController trainer_;
-    FocusLogic        logic_;
+    FocusLogic logic_;
 
     std::unique_ptr<CaptureWorker> capture_;
-    std::jthread        worker_;
+    std::jthread worker_;
     bool previewOnly_ = false;
-    std::atomic_bool    running_{false};
+    std::atomic_bool running_{false};
     std::atomic<double> captureFps_{0.0};
     std::atomic<double> inferFps_{0.0};
 
     std::string cascadeDir_;
-    std::int64_t lastPreviewMs_ = 0;   // 仅在管线线程访问，无需原子
+    std::int64_t lastPreviewMs_ = 0; // 仅在管线线程访问，无需原子
 };
 
 } // namespace fg

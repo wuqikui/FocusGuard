@@ -13,15 +13,14 @@
 
 namespace fg {
 
-BenchTab::BenchTab(Benchmarker& bench, QWidget* parent)
-    : QWidget(parent), bench_(bench) {
+BenchTab::BenchTab(Benchmarker& bench, QWidget* parent) : QWidget(parent), bench_(bench) {
     // ---------------- 环境信息（运行前就能看到的硬件上下文）----------------
-    envLabel_ = new QLabel(QStringLiteral(
-        "计算环境：CPU 线程 %1    OpenCL: %2    OpenCV %3")
-        .arg(cv::getNumThreads())
-        .arg(cv::ocl::useOpenCL() ? QStringLiteral("可用")
-                                  : QStringLiteral("已禁用（仅 CPU）"))
-        .arg(QLatin1String(CV_VERSION)), this);
+    envLabel_ = new QLabel(
+        QStringLiteral("计算环境：CPU 线程 %1    OpenCL: %2    OpenCV %3")
+            .arg(cv::getNumThreads())
+            .arg(cv::ocl::useOpenCL() ? QStringLiteral("可用") : QStringLiteral("已禁用（仅 CPU）"))
+            .arg(QLatin1String(CV_VERSION)),
+        this);
     envLabel_->setStyleSheet(QStringLiteral("color: #888;"));
 
     model_ = new BenchTableModel(this);
@@ -31,7 +30,7 @@ BenchTab::BenchTab(Benchmarker& bench, QWidget* parent)
     table_->setAlternatingRowColors(true);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
 
-    runBtn_    = new QPushButton(QStringLiteral("运行全部基准"), this);
+    runBtn_ = new QPushButton(QStringLiteral("运行全部基准"), this);
     cancelBtn_ = new QPushButton(QStringLiteral("取消"), this);
     cancelBtn_->setEnabled(false);
 
@@ -70,8 +69,7 @@ void BenchTab::onCancelClicked() {
     cancelBtn_->setEnabled(false);
 }
 
-void BenchTab::onRow(const QString& suite, const QString& config, double ms,
-                     const QString& extra) {
+void BenchTab::onRow(const QString& suite, const QString& config, double ms, const QString& extra) {
     model_->appendRow(suite, config, ms, extra);
 }
 

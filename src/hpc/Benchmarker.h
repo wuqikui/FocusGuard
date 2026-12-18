@@ -27,22 +27,21 @@ namespace fg {
 
 class Benchmarker : public QObject {
     Q_OBJECT
-public:
+  public:
     explicit Benchmarker(QObject* parent = nullptr);
     ~Benchmarker() override;
 
-    void runAll();   // 启动基准（幂等：运行中重复调用被忽略）
-    void cancel();   // 请求取消（当前套件结束后停止）
+    void runAll(); // 启动基准（幂等：运行中重复调用被忽略）
+    void cancel(); // 请求取消（当前套件结束后停止）
     bool isRunning() const noexcept { return running_.load(); }
 
-signals:
+  signals:
     // 每产生一条结果即发（工作线程发出，UI 线程接收）
-    void resultReady(const QString& suite, const QString& config,
-                     double ms, const QString& extra);
+    void resultReady(const QString& suite, const QString& config, double ms, const QString& extra);
     void progress(int current, int total);
     void finished(const QString& summary);
 
-private:
+  private:
     void run(std::stop_token st);
     // 各套件返回结果列表；参数 st 用于取消检查
     std::vector<BenchResult> suiteGemm(std::stop_token st) const;
@@ -50,12 +49,8 @@ private:
     std::vector<BenchResult> suiteMatVsUMat(std::stop_token st) const;
     std::vector<BenchResult> suiteDft(std::stop_token st) const;
 
-    void emitResults(const std::vector<BenchResult>& results,
-                     std::atomic<int>& counter, int total);
-
-    std::jthread     thread_;
+    std::jthread thread_;
     std::atomic_bool running_{false};
-    std::atomic_bool cancel_{false};
 };
 
 } // namespace fg

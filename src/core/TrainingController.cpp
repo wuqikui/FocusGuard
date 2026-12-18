@@ -6,7 +6,8 @@
 
 namespace fg {
 
-TrainingController::TrainingController(QObject* parent) : QObject(parent) {}
+TrainingController::TrainingController(QObject* parent) : QObject(parent) {
+}
 
 TrainingController::~TrainingController() {
     if (thread_.joinable()) {
@@ -14,8 +15,7 @@ TrainingController::~TrainingController() {
     }
 }
 
-void TrainingController::trainAsync(cv::Mat features, cv::Mat labels,
-                                    FocusClassifier& classifier,
+void TrainingController::trainAsync(cv::Mat features, cv::Mat labels, FocusClassifier& classifier,
                                     std::string modelPath) {
     if (training_.exchange(true)) {
         return; // 已在训练，幂等保护
@@ -23,9 +23,8 @@ void TrainingController::trainAsync(cv::Mat features, cv::Mat labels,
     if (thread_.joinable()) {
         thread_.join();
     }
-    thread_ = std::jthread([this, features = std::move(features),
-                            labels = std::move(labels), &classifier,
-                            path = std::move(modelPath)]() mutable {
+    thread_ = std::jthread([this, features = std::move(features), labels = std::move(labels),
+                            &classifier, path = std::move(modelPath)]() mutable {
         try {
             runTrain(std::move(features), std::move(labels), &classifier, std::move(path));
         } catch (const std::exception& e) {
@@ -35,8 +34,7 @@ void TrainingController::trainAsync(cv::Mat features, cv::Mat labels,
     });
 }
 
-void TrainingController::runTrain(cv::Mat features, cv::Mat labels,
-                                  FocusClassifier* classifier,
+void TrainingController::runTrain(cv::Mat features, cv::Mat labels, FocusClassifier* classifier,
                                   std::string modelPath) {
     const auto rep = classifier->train(features, labels);
     bool saved = false;

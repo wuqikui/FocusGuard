@@ -1,3 +1,4 @@
+#include <array>
 // ============================================================
 // Benchmarker.cpp —— 性能基准实现
 // ============================================================
@@ -19,8 +20,7 @@ namespace {
 
 // 简易计时器：多次重复取平均，重复次数按目标时长自适应
 template <typename Fn>
-double measureMs(Fn&& fn, int minIters, int maxIters, double targetMs,
-                 std::stop_token st) {
+double measureMs(Fn&& fn, int minIters, int maxIters, double targetMs, std::stop_token st) {
     // 预热一次，排除首次分配/初始化的干扰
     fn();
     int iters = 0;
@@ -32,9 +32,8 @@ double measureMs(Fn&& fn, int minIters, int maxIters, double targetMs,
         }
         fn();
         ++iters;
-        elapsed = std::chrono::duration<double, std::milli>(
-                      std::chrono::steady_clock::now() - t0)
-                      .count();
+        elapsed =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         if (iters >= minIters && elapsed >= targetMs) {
             break; // 已达目标时长，保证测量稳定又不过度耗时
         }
@@ -48,7 +47,8 @@ std::string threadInfo() {
 
 } // namespace
 
-Benchmarker::Benchmarker(QObject* parent) : QObject(parent) {}
+Benchmarker::Benchmarker(QObject* parent) : QObject(parent) {
+}
 
 Benchmarker::~Benchmarker() {
     cancel();
@@ -61,7 +61,6 @@ void Benchmarker::runAll() {
     if (running_.exchange(true)) {
         return;
     }
-    cancel_.store(false);
     if (thread_.joinable()) {
         thread_.join();
     }
@@ -69,56 +68,31 @@ void Benchmarker::runAll() {
 }
 
 void Benchmarker::cancel() {
-    cancel_.store(true);
     if (thread_.joinable()) {
         thread_.request_stop();
     }
 }
 
-void Benchmarker::run(std::stop_token st) {
+void Benchmarker::run(std::stop_token st) try {
     cv::ocl::setUseOpenCL(false);
-    // 套件总数与进度计数
-    const int total = 4;
-    std::atomic<int> counter{0};
-
-    struct Suite {
-        const char* name;
-        std::vector<BenchResult> (Benchmarker::*fn)(std::stop_token) const;
-    };
-    const Suite suites[total] = {
-        {"GEMM",      &Benchmarker::suiteGemm},
-        {"Parallel",  &Benchmarker::suiteParallel},
-        {"MatVsUMat", &Benchmarker::suiteMatVsUMat},
-        {"DFT",       &Benchmarker::suiteDft},
-    };
-
-    for (const Suite& s : suites) {
-        if (st.stop_requested()) {
+    constexpr auto suites = std::array{&Benchmarker::suiteGemm, &Benchmarker::suiteParallel,
+                                       &Benchmarker::suiteMatVsUMat, &Benchmarker::suiteDft};
+    int current = 0;
+    for (auto suite : suites) {
+        if (st.stop_requested())
             break;
+        emit progress(++current, int(suites.size()));
+        const auto results = (this->*suite)(st);
+        for (const BenchResult& r : results) {
+            emit resultReady(QString::fromStdString(r.suite), QString::fromStdString(r.config), r.ms,
+                             QString::fromStdString(r.extra));
         }
-        emit progress(counter.load() + 1, total);
-        const auto results = (this->*s.fn)(st);
-        counter.fetch_add(1);
-        emitResults(results, counter, total);
     }
-
-    QString summary = cancel_.load()
-        ? QStringLiteral("基准已取消")
-        : QStringLiteral("全部套件完成（OpenCL %1）")
-              .arg(cv::ocl::useOpenCL() ? QStringLiteral("可用")
-                                        : QStringLiteral("不可用（已回退 CPU）"));
-    emit finished(summary);
     running_.store(false);
-}
-
-void Benchmarker::emitResults(const std::vector<BenchResult>& results,
-                              std::atomic<int>& counter, int total) {
-    emit progress(counter.load(), total);
-    for (const BenchResult& r : results) {
-        emit resultReady(QString::fromStdString(r.suite),
-                         QString::fromStdString(r.config),
-                         r.ms, QString::fromStdString(r.extra));
-    }
+    emit finished(st.stop_requested() ? "基准已取消" : "全部 CPU 测试完成");
+} catch (const std::exception& e) {
+    running_.store(false);
+    emit finished(QString("基准测试失败：%1").arg(e.what()));
 }
 
 // ------------------------- 1. GEMM -------------------------
@@ -136,19 +110,18 @@ std::vector<BenchResult> Benchmarker::suiteGemm(std::stop_token st) const {
         cv::randu(a, -1.f, 1.f);
         cv::randu(b, -1.f, 1.f);
 
-        const double ms = measureMs(
-            [&] { cv::gemm(a, b, 1.0, cv::noArray(), 0.0, c); },
-            3, 50, 200.0, st);
+        const double ms =
+            measureMs([&] { cv::gemm(a, b, 1.0, cv::noArray(), 0.0, c); }, 3, 50, 200.0, st);
         if (st.stop_requested()) {
             break;
         }
         // GFLOPS = 2*n^3 / (ms*1e-3) / 1e9
         const double gflops = 2.0 * n * n * n / (ms * 1e6);
         BenchResult r;
-        r.suite  = "GEMM";
+        r.suite = "GEMM";
         r.config = "n=" + std::to_string(n) + ", " + threadInfo();
-        r.ms     = ms;
-        r.extra  = std::to_string(gflops).substr(0, 6) + " GFLOPS";
+        r.ms = ms;
+        r.extra = std::to_string(gflops).substr(0, 6) + " GFLOPS";
         out.push_back(std::move(r));
     }
     return out;
@@ -177,13 +150,14 @@ std::vector<BenchResult> Benchmarker::suiteParallel(std::stop_token st) const {
 
     // —— 串行基线：直接单线程遍历 ——
     const int savedThreads = cv::getNumThreads();
-    const double serialMs = measureMs(
-        [&] { rowOp(cv::Range(0, src.rows), dst, src); }, 5, 200, 300.0, st);
+    const double serialMs =
+        measureMs([&] { rowOp(cv::Range(0, src.rows), dst, src); }, 5, 200, 300.0, st);
 
     // —— parallel_for_：行区间自动切分到 OpenCV 内部线程池 ——
     const double parMs = measureMs(
-        [&] { cv::parallel_for_(cv::Range(0, src.rows),
-                                [&](const cv::Range& r) { rowOp(r, dst, src); }); },
+        [&] {
+            cv::parallel_for_(cv::Range(0, src.rows), [&](const cv::Range& r) { rowOp(r, dst, src); });
+        },
         5, 200, 300.0, st);
 
     BenchResult r1;
@@ -225,14 +199,12 @@ std::vector<BenchResult> Benchmarker::suiteMatVsUMat(std::stop_token st) const {
     // —— CPU Mat 路径 ——
     cv::Mat matSrc(1080, 1920, CV_8UC3);
     cv::randu(matSrc, 0, 255);
-    const double matMs = measureMs(
-        [&] { pipelineMat(matSrc); }, 3, 60, 300.0, st);
+    const double matMs = measureMs([&] { pipelineMat(matSrc); }, 3, 60, 300.0, st);
 
     // —— UMat 路径：无 OpenCL 时透明回退 CPU（结果一致，行为正确）——
     cv::Mat umatHost = matSrc.clone();
     cv::UMat umatSrc = umatHost.getUMat(cv::ACCESS_READ);
-    const double umatMs = measureMs(
-        [&] { pipelineUMat(umatSrc); }, 3, 60, 300.0, st);
+    const double umatMs = measureMs([&] { pipelineUMat(umatSrc); }, 3, 60, 300.0, st);
 
     BenchResult r1;
     r1.suite = "MatVsUMat";
@@ -240,8 +212,7 @@ std::vector<BenchResult> Benchmarker::suiteMatVsUMat(std::stop_token st) const {
     r1.ms = matMs;
     BenchResult r2;
     r2.suite = "MatVsUMat";
-    r2.config = std::string("UMat(") +
-                (cv::ocl::useOpenCL() ? "OpenCL" : "CPU回退") + ") 同管线";
+    r2.config = std::string("UMat(") + (cv::ocl::useOpenCL() ? "OpenCL" : "CPU回退") + ") 同管线";
     r2.ms = umatMs;
     const double ratio = matMs / std::max(umatMs, 1e-9);
     r2.extra = "相对加速 " + std::to_string(ratio).substr(0, 5) + "x";
@@ -261,12 +232,10 @@ std::vector<BenchResult> Benchmarker::suiteDft(std::stop_token st) const {
         }
         cv::Mat src(1, n, CV_32F), dst;
         cv::randu(src, -1.f, 1.f);
-        const double ms = measureMs([&] { cv::dft(src, dst); },
-                                    5, 500, 150.0, st);
+        const double ms = measureMs([&] { cv::dft(src, dst); }, 5, 500, 150.0, st);
         BenchResult r;
         r.suite = "DFT";
-        r.config = "n=" + std::to_string(n) +
-                   (n == 1000 ? "（非2的幂）" : "（快速尺寸）");
+        r.config = "n=" + std::to_string(n) + (n == 1000 ? "（非2的幂）" : "（快速尺寸）");
         r.ms = ms;
         out.push_back(std::move(r));
     }

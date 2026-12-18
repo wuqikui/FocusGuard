@@ -24,9 +24,8 @@ std::string timestampName(std::int64_t startEpochSec) {
 }
 } // namespace
 
-SessionSummary StatsStore::summarize(
-    const std::vector<FocusLogic::MinuteStat>& minutes,
-    int awayCount, int fatigueCount, int distractCount) {
+SessionSummary StatsStore::summarize(const std::vector<FocusLogic::MinuteStat>& minutes, int awayCount,
+                                     int fatigueCount, int distractCount) {
     SessionSummary s;
     s.awayCount = awayCount;
     s.fatigueCount = fatigueCount;
@@ -50,35 +49,29 @@ SessionSummary StatsStore::summarize(
     return s;
 }
 
-std::string StatsStore::save(const SessionSummary& s,
-                             const std::string& directory) {
+std::string StatsStore::save(const SessionSummary& s, const std::string& directory) {
     namespace fs = std::filesystem;
     std::error_code ec;
     fs::create_directories(directory, ec);
     if (ec) {
         return {};
     }
-    const std::string path = (fs::path(directory) / timestampName(s.startEpochSec))
-                                 .string();
+    const std::string path = (fs::path(directory) / timestampName(s.startEpochSec)).string();
 
     cv::FileStorage storage(path, cv::FileStorage::WRITE);
     if (!storage.isOpened()) {
         return {};
     }
-    storage << "format"       << "fg-session-v1"
-       << "startEpoch"   << s.startEpochSec
-       << "durationMin"  << s.durationMin
-       << "avgFocus"     << s.avgFocus
-       << "focusRatio"   << s.focusRatio
-       << "awayCount"    << s.awayCount
-       << "fatigueCount" << s.fatigueCount
-       << "distractCount"<< s.distractCount;
+    storage << "format"
+            << "fg-session-v1"
+            << "startEpoch" << s.startEpochSec << "durationMin" << s.durationMin << "avgFocus"
+            << s.avgFocus << "focusRatio" << s.focusRatio << "awayCount" << s.awayCount << "fatigueCount"
+            << s.fatigueCount << "distractCount" << s.distractCount;
 
     // 分钟序列写成两列等长矩阵，便于外部工具直接读取
     cv::Mat minuteMat(static_cast<int>(s.minutes.size()), 2, CV_64F);
     for (std::size_t i = 0; i < s.minutes.size(); ++i) {
-        minuteMat.at<double>(static_cast<int>(i), 0) =
-            static_cast<double>(s.minutes[i].minuteEpochSec);
+        minuteMat.at<double>(static_cast<int>(i), 0) = static_cast<double>(s.minutes[i].minuteEpochSec);
         minuteMat.at<double>(static_cast<int>(i), 1) = s.minutes[i].avgScore;
     }
     storage << "minutes" << minuteMat;

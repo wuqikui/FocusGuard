@@ -15,15 +15,15 @@
 namespace fg {
 
 struct BenchRow {
-    QString suite;    // 套件
-    QString config;   // 配置
-    QString ms;       // 平均耗时
-    QString extra;    // 附加指标
+    QString suite;  // 套件
+    QString config; // 配置
+    QString ms;     // 平均耗时
+    QString extra;  // 附加指标
 };
 
 class BenchTableModel : public QAbstractTableModel {
     Q_OBJECT
-public:
+  public:
     enum Column { ColSuite = 0, ColConfig, ColMs, ColExtra, ColCount };
 
     explicit BenchTableModel(QObject* parent = nullptr);
@@ -34,11 +34,10 @@ public:
     QVariant headerData(int section, Qt::Orientation o, int role) const override;
 
     // 后台结果到达（UI 线程槽）——追加一行
-    void appendRow(const QString& suite, const QString& config, double ms,
-                   const QString& extra);
+    void appendRow(const QString& suite, const QString& config, double ms, const QString& extra);
     void resetTable();
 
-private:
+  private:
     QVector<BenchRow> rows_;
 };
 

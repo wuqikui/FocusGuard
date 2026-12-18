@@ -18,26 +18,26 @@ namespace fg {
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
-public:
+  public:
     explicit MainWindow(QWidget* parent = nullptr);
     ~MainWindow() override;
 
-private slots:
+  private slots:
     void onEventOccurred(int type, const QString& text); // 托盘气泡提醒
     void refreshStatusBar();                             // 1s 刷新指标
     void exportSession();                                // 导出会话统计
 
-private:
+  private:
     void buildTray();
 
     FocusPipeline pipeline_;
-    Benchmarker   bench_;
+    Benchmarker bench_;
 
     QTabWidget* tabs_;
-    QLabel*     statusLabel_;
-    QTimer*     statusTimer_;
+    QLabel* statusLabel_;
+    QTimer* statusTimer_;
     QSystemTrayIcon* tray_ = nullptr;
-    bool        trayEnabled_ = true;
+    bool trayEnabled_ = true;
 };
 
 } // namespace fg

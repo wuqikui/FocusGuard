@@ -20,7 +20,7 @@
 namespace fg {
 
 class CaptureWorker {
-public:
+  public:
     // 摄像头打开失败/读取失败时回调（会在采集线程内被调用）
     using ErrorCallback = std::function<void(const std::string&)>;
 
@@ -30,24 +30,23 @@ public:
     CaptureWorker(const CaptureWorker&) = delete;
     CaptureWorker& operator=(const CaptureWorker&) = delete;
 
-    void start();                       // 启动采集线程
-    void stop() noexcept;               // 请求停止并 join（RAII 兜底）
+    void start();         // 启动采集线程
+    void stop() noexcept; // 请求停止并 join（RAII 兜底）
     bool isRunning() const noexcept { return running_.load(); }
 
     // 最近 1 秒的实测采集帧率（原子量，供状态栏读取）
     double captureFps() const noexcept { return fps_.load(std::memory_order_relaxed); }
 
-private:
-    void run(std::stop_token st);       // 线程主体
+  private:
+    void run(std::stop_token st); // 线程主体
 
-    FrameQueue&   queue_;
-    int           cameraIndex_;
+    FrameQueue& queue_;
+    int cameraIndex_;
     ErrorCallback onError_;
 
-    std::jthread           thread_;
-    std::atomic_bool       running_{false};
-    std::atomic_bool       stopFps_{false};
-    std::atomic<double>    fps_{0.0};
+    std::jthread thread_;
+    std::atomic_bool running_{false};
+    std::atomic<double> fps_{0.0};
 };
 
 } // namespace fg

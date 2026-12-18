@@ -13,8 +13,8 @@
 namespace fg {
 
 namespace {
-constexpr int   kMaxPcaDims   = 32;
-constexpr float kPcaVarKeep   = 0.95f; // 保留 95% 方差，与维度上限取更小者
+constexpr int kMaxPcaDims = 32;
+constexpr float kPcaVarKeep = 0.95f; // 保留 95% 方差，与维度上限取更小者
 } // namespace
 
 int FocusClassifier::pcaDims() const noexcept {
@@ -22,8 +22,7 @@ int FocusClassifier::pcaDims() const noexcept {
     return m ? m->dims : 0;
 }
 
-FocusClassifier::TrainReport
-FocusClassifier::train(const cv::Mat& features, const cv::Mat& labels) {
+FocusClassifier::TrainReport FocusClassifier::train(const cv::Mat& features, const cv::Mat& labels) {
     TrainReport rep;
     if (features.empty() || features.rows != labels.rows || features.cols != FeatureExtractor::kDim ||
         features.type() != CV_32F || labels.type() != CV_16S || labels.cols != 1 ||
@@ -47,10 +46,14 @@ FocusClassifier::train(const cv::Mat& features, const cv::Mat& labels) {
         }
         const int posTest = std::max(1, static_cast<int>(pos.size() / 5));
         const int negTest = std::max(1, static_cast<int>(neg.size() / 5));
-        for (int k = 0; k < posTest; ++k) testIdx.push_back(pos[k]);
-        for (int k = 0; k < negTest; ++k) testIdx.push_back(neg[k]);
-        for (std::size_t k = posTest; k < pos.size(); ++k) trainIdx.push_back(pos[k]);
-        for (std::size_t k = negTest; k < neg.size(); ++k) trainIdx.push_back(neg[k]);
+        for (int k = 0; k < posTest; ++k)
+            testIdx.push_back(pos[k]);
+        for (int k = 0; k < negTest; ++k)
+            testIdx.push_back(neg[k]);
+        for (std::size_t k = posTest; k < pos.size(); ++k)
+            trainIdx.push_back(pos[k]);
+        for (std::size_t k = negTest; k < neg.size(); ++k)
+            trainIdx.push_back(neg[k]);
     }
     if (trainIdx.size() < 16 || testIdx.empty()) {
         rep.message = "有效样本过少，无法划分训练/验证集";
@@ -79,7 +82,7 @@ FocusClassifier::train(const cv::Mat& features, const cv::Mat& labels) {
     rep.pcaDims = model->dims;
 
     cv::Mat trainProj = model->pca.project(trainData);
-    cv::Mat testProj  = model->pca.project(testData);
+    cv::Mat testProj = model->pca.project(testData);
     // OpenCV ML 要求标签为 CV_32S
     cv::Mat trainLab32, testLab32;
     trainLab.convertTo(trainLab32, CV_32S);
@@ -105,15 +108,14 @@ FocusClassifier::train(const cv::Mat& features, const cv::Mat& labels) {
     model->svm->predict(testProj, predicted);
     int hits = 0, hitsByLabel[2]{};
     for (int i = 0; i < predicted.rows; ++i) {
-        if (static_cast<int>(predicted.at<float>(i, 0)) ==
-            static_cast<int>(testLab32.at<int>(i, 0))) {
+        if (static_cast<int>(predicted.at<float>(i, 0)) == static_cast<int>(testLab32.at<int>(i, 0))) {
             ++hitsByLabel[testLab32.at<int>(i, 0)];
             ++hits;
         }
     }
     rep.accuracy = static_cast<double>(hits) / std::max(1, predicted.rows);
     rep.trainSamples = static_cast<int>(trainIdx.size());
-    rep.testSamples  = static_cast<int>(testIdx.size());
+    rep.testSamples = static_cast<int>(testIdx.size());
 
     // ---- 5. 原子发布新模型 ----
     const int closed = cv::countNonZero(testLab32);
@@ -122,7 +124,6 @@ FocusClassifier::train(const cv::Mat& features, const cv::Mat& labels) {
         return rep;
     }
     model_.store(std::shared_ptr<const Model>(model), std::memory_order_release);
-    trained_.store(true);
     rep.ok = true;
     rep.message = "训练完成";
     return rep;
@@ -130,7 +131,7 @@ FocusClassifier::train(const cv::Mat& features, const cv::Mat& labels) {
 
 bool FocusClassifier::predict(const cv::Mat& feature, int& outLabel) const {
     auto m = snapshot();
-    if (!m || feature.empty()) {
+    if (!m || feature.type() != CV_32F || feature.rows != 1 || feature.cols != m->pca.mean.cols) {
         return false;
     }
     // PCA 投影 + SVM 判别，两步均为纯矩阵运算，单次耗时微秒级；
@@ -149,10 +150,9 @@ bool FocusClassifier::save(const std::string& yamlPath) const {
     if (!fs.isOpened()) {
         return false;
     }
-    fs << "format"     << "fg-focus-model-v1"
-       << "pcaDims"    << m->dims
-       << "pcaMean"    << m->pca.mean
-       << "pcaEigVecs" << m->pca.eigenvectors
+    fs << "format"
+       << "fg-focus-model-v1"
+       << "pcaDims" << m->dims << "pcaMean" << m->pca.mean << "pcaEigVecs" << m->pca.eigenvectors
        << "pcaEigVals" << m->pca.eigenvalues;
     m->svm->write(fs, "svmlib"); // SVM 参数由 OpenCV 官方序列化段保存
     return true;
@@ -169,21 +169,23 @@ bool FocusClassifier::load(const std::string& yamlPath) try {
         return false;
     }
     auto m = std::make_shared<Model>();
-    fs["pcaDims"]    >> m->dims;
-    fs["pcaMean"]    >> m->pca.mean;
+    fs["pcaDims"] >> m->dims;
+    fs["pcaMean"] >> m->pca.mean;
     fs["pcaEigVecs"] >> m->pca.eigenvectors;
     fs["pcaEigVals"] >> m->pca.eigenvalues;
     m->svm = cv::ml::SVM::create();
     m->svm->read(fs["svmlib"]); // 传入 SVM 参数段节点（而非文件根节点）
     if (m->dims <= 0 || m->pca.mean.size() != cv::Size(FeatureExtractor::kDim, 1) ||
         m->pca.eigenvectors.size() != cv::Size(FeatureExtractor::kDim, m->dims) ||
-        m->pca.mean.type() != CV_32F || m->pca.eigenvectors.type() != CV_32F ||
-        !m->svm->isTrained() || m->svm->getVarCount() != m->dims) {
+        !cv::checkRange(m->pca.mean) || !cv::checkRange(m->pca.eigenvectors) ||
+        m->pca.mean.type() != CV_32F || m->pca.eigenvectors.type() != CV_32F || !m->svm->isTrained() ||
+        m->svm->getVarCount() != m->dims) {
         return false;
     }
     model_.store(std::shared_ptr<const Model>(m), std::memory_order_release);
-    trained_.store(true);
     return true;
-} catch (const cv::Exception&) { return false; }
+} catch (const cv::Exception&) {
+    return false;
+}
 
 } // namespace fg

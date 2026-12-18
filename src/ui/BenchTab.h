@@ -19,18 +19,17 @@ namespace fg {
 
 class BenchTab : public QWidget {
     Q_OBJECT
-public:
+  public:
     explicit BenchTab(Benchmarker& bench, QWidget* parent = nullptr);
 
-private slots:
+  private slots:
     void onRunClicked();
     void onCancelClicked();
-    void onRow(const QString& suite, const QString& config, double ms,
-               const QString& extra);
+    void onRow(const QString& suite, const QString& config, double ms, const QString& extra);
     void onProgress(int current, int total);
     void onFinished(const QString& summary);
 
-private:
+  private:
     Benchmarker& bench_;
     BenchTableModel* model_;
     QTableView* table_;

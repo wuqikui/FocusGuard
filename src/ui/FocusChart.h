@@ -19,7 +19,7 @@ namespace fg {
 
 class FocusChart : public QWidget {
     Q_OBJECT
-public:
+  public:
     enum class Mode { Timeline, Spectrum };
 
     explicit FocusChart(QWidget* parent = nullptr);
@@ -33,17 +33,17 @@ public:
 
     QString lastSpectrumNote() const { return spectrumNote_; }
 
-protected:
+  protected:
     void paintEvent(QPaintEvent* event) override;
 
-private:
+  private:
     void drawTimeline(QPainter& p, const QRectF& area);
     void drawSpectrum(QPainter& p, const QRectF& area);
     // 由分钟序列构建 1Hz 信号并计算幅度谱（bin 数 = 64）
     void computeSpectrum();
 
-    std::vector<FocusLogic::SeriesPoint> series_;   // 明细曲线
-    std::vector<FocusLogic::MinuteStat>  minutes_;  // 分钟聚合
+    std::vector<FocusLogic::SeriesPoint> series_; // 明细曲线
+    std::vector<FocusLogic::MinuteStat> minutes_; // 分钟聚合
     Mode mode_ = Mode::Timeline;
 
     // 频谱缓存：只有分钟数据变化时才重算（DFT 本身微秒级，缓存为礼节）

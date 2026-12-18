@@ -3,11 +3,13 @@
 // ============================================================
 
 #include <QApplication>
+#include <opencv2/core.hpp>
 
 #include "ui/MainWindow.h"
 
 int main(int argc, char* argv[]) {
     qputenv("OPENCV_OPENCL_RUNTIME", "disabled");
+    cv::setNumThreads(4);
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("FocusGuard"));
     QApplication::setOrganizationName(QStringLiteral("fg"));

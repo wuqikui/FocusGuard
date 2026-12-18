@@ -22,6 +22,7 @@
 
 #include "core/FrameQueue.h"
 #include "core/FocusLogic.h"
+#include "core/Behavior.h"
 #include "core/FocusTypes.h"
 #include "core/SampleCollector.h"
 #include "vision/FaceTracker.h"
@@ -42,13 +43,13 @@ namespace {
 int g_checks = 0;
 int g_failures = 0;
 
-#define FG_CHECK(cond)                                                       \
-    do {                                                                     \
-        ++g_checks;                                                          \
-        if (!(cond)) {                                                       \
-            ++g_failures;                                                    \
-            std::printf("  FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
-        }                                                                    \
+#define FG_CHECK(cond)                                                                                  \
+    do {                                                                                                \
+        ++g_checks;                                                                                     \
+        if (!(cond)) {                                                                                  \
+            ++g_failures;                                                                               \
+            std::printf("  FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);                               \
+        }                                                                                               \
     } while (0)
 
 // ---------------- FocusLogic ----------------
@@ -77,8 +78,7 @@ void testFocusLogicAwayCycle() {
     }
     auto events = l.drainEvents();
     FG_CHECK(events.size() == 1);
-    FG_CHECK(!events.empty() &&
-             events[0].type == FocusEvent::Away);
+    FG_CHECK(!events.empty() && events[0].type == FocusEvent::Away);
     // 继续离席不重复触发
     for (int t = 6500; t <= 8000; t += 500) {
         l.onSample(t, false, true, 0.0f, 0.0f);
@@ -88,8 +88,7 @@ void testFocusLogicAwayCycle() {
     l.onSample(8500, true, true, 0.0f, 80.0f);
     events = l.drainEvents();
     FG_CHECK(events.size() == 1);
-    FG_CHECK(!events.empty() &&
-             events[0].type == FocusEvent::BackToFocus);
+    FG_CHECK(!events.empty() && events[0].type == FocusEvent::BackToFocus);
 }
 
 void testFocusLogicFatigueCooldown() {
@@ -125,11 +124,11 @@ void testFocusLogicFatigueCooldown() {
 void testFocusLogicContinuousWork() {
     std::puts("[case] FocusLogic 连续工时（扣除离席）");
     FocusLogic l;
-    l.onSample(1000, true, true, 0.0f, 80.0f);   // 会话起点 1000
-    for (int t = 2000; t <= 11000; t += 1000) {  // 离席 10 秒
+    l.onSample(1000, true, true, 0.0f, 80.0f);  // 会话起点 1000
+    for (int t = 2000; t <= 11000; t += 1000) { // 离席 10 秒
         l.onSample(t, false, true, 0.0f, 0.0f);
     }
-    l.onSample(12000, true, true, 0.0f, 80.0f);  // 回座
+    l.onSample(12000, true, true, 0.0f, 80.0f); // 回座
     // 连续工时 = 12000 - 1000 - 离席累计 6000 = 5000
     FG_CHECK(l.continuousWorkMs(12000) == 5000);
 }
@@ -169,10 +168,12 @@ void testInterruptedObservation() {
     logic.onSample(7000, true, false, .8f, 0);
     FG_CHECK(logic.drainEvents().empty());
     logic.reset();
-    for (int t = 1000; t <= 5000; t += 250) logic.onSample(t, true, true, .8f, -1);
+    for (int t = 1000; t <= 5000; t += 250)
+        logic.onSample(t, true, true, .8f, -1);
     auto events = logic.drainEvents();
     FG_CHECK(events.size() == 1 && events.front().type == FocusEvent::Distracted);
-    for (int t = 5250; t <= 70000; t += 250) logic.onSample(t, false, true, 0, -1);
+    for (int t = 5250; t <= 70000; t += 250)
+        logic.onSample(t, false, true, 0, -1);
     logic.onSample(70250, true, true, 0, -1);
     FG_CHECK(logic.continuousWorkMs(70250) == 0);
     logic.reset();
@@ -182,7 +183,9 @@ void testInterruptedObservation() {
 
 void testFrameQueueStoppedPop() {
     std::puts("[case] FrameQueue 停机即返回");
-    FrameQueue q(2);
+    FrameQueue q(0);
+    FG_CHECK(!q.push(makeFrame(1)));
+    FG_CHECK(q.push(makeFrame(2)));
     std::stop_source ss;
     ss.request_stop();
     FG_CHECK(q.pop(ss.get_token()) == nullptr);
@@ -219,6 +222,8 @@ void testSampleStoreRoundtrip() {
     for (int i = 0; i < 2; ++i) {
         s.add(cv::Mat::zeros(1, 8, CV_32F), 1);
     }
+    s.add(cv::Mat::ones(2, 8, CV_32F), 0);
+    s.add(cv::Mat::ones(1, 8, CV_32F), 2);
     FG_CHECK(s.count() == 5);
     FG_CHECK(s.countOf(0) == 3);
     FG_CHECK(s.countOf(1) == 2);
@@ -330,11 +335,54 @@ void testSampleCollectorGating() {
     FG_CHECK(c.countOf(0) == 4 && c.countOf(1) == 2);
 
     // 快照与计数一致
-    FG_CHECK(c.featuresSnapshot().rows == 6);
-    FG_CHECK(c.labelsSnapshot().rows == 6);
+    auto [features, labels] = c.snapshot();
+    c.clear();
+    FG_CHECK(features.rows == 6 && labels.rows == 6);
+    FG_CHECK(c.snapshot().first.empty());
+    valid.eyeRects[0].x = -1;
+    c.collect(valid, frame, ex);
+    FG_CHECK(c.countOf(1) == 0);
 }
 
 // ---------------- Benchmarker ----------------
+
+void testBehavior() {
+    Preferences p;
+    GeomFeatures g;
+    g.faceValid = g.usableEyes = g.pose = true;
+    g.ear = .3f;
+    g.cnn = .97f;
+    g.pitch = 22;
+    auto o = Behavior::fuse(g, p, -1);
+    FG_CHECK(o.eye == 1 && o.lookingDown && o.distract >= .5f);
+    p.mode = 1;
+    FG_CHECK(Behavior::fuse(g, p, -1).distract == 0);
+    g.ear = .12f;
+    g.cnn = .02f;
+    FG_CHECK(Behavior::fuse(g, p, 0).eye == 0);
+    g.usableEyes = false;
+    FG_CHECK(Behavior::fuse(g, p, 0).eye < 0);
+    Behavior behavior;
+    Scene scene;
+    scene.phone = {20, 20, 30, 50};
+    scene.shoulders = true;
+    scene.tilt = 18;
+    Trends t;
+    std::array<int, 9> count{};
+    for (int ms = 100; ms <= 21000; ms += 100) {
+        g.mar = ms < 2300 ? .6f : .04f;
+        o.eye = (ms < 6000 || ms == 8500 || ms == 8600) ? 0 : 1;
+        t = behavior.step(ms, o, g, scene, p);
+        for (auto e : t.events)
+            ++count[int(e.type)];
+    }
+    FG_CHECK(t.tired && t.perclos > 27 && t.perclos < 31);
+    FG_CHECK(t.blinks == 1 && t.blinkMs == 200);
+    FG_CHECK(t.yawns == 1 && count[5] == 1);
+    FG_CHECK(count[6] == 1 && count[7] == 1 && count[8] == 1);
+    t = behavior.step(90000, {}, GeomFeatures{}, Scene{}, p);
+    FG_CHECK(t.perclos < 0 && t.blinks == 0 && t.yawns == 0 && !t.tired);
+}
 
 void testBenchmarkerSmokeAllSuites() {
     std::puts("[case] Benchmarker 全套件冒烟（防原地参数等运行时断言回归）");
@@ -368,7 +416,8 @@ int main(int argc, char** argv) {
         FeatureExtractor ex;
         c.setMode(1);
         c.collect(geom, frame, ex);
-        std::printf("face=%d pair=%d usable=%d samples=%d\n", geom.faceValid, geom.eyesValid, geom.usableEyes, c.countOf(0));
+        std::printf("face=%d pair=%d usable=%d samples=%d\n", geom.faceValid, geom.eyesValid,
+                    geom.usableEyes, c.countOf(0));
         return c.countOf(0) == 2 ? 0 : 1;
     }
     const TestCase cases[] = {
@@ -383,6 +432,7 @@ int main(int argc, char** argv) {
         {"SampleStore", testSampleStoreRoundtrip},
         {"FocusClassifier", testFocusClassifierSynthetic},
         {"SampleCollector", testSampleCollectorGating},
+        {"Behavior", testBehavior},
         {"Benchmarker", testBenchmarkerSmokeAllSuites},
     };
     for (const TestCase& c : cases) {

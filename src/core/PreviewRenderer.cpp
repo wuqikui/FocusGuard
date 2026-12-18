@@ -16,25 +16,25 @@ QImage PreviewRenderer::render(const cv::Mat& frame, const FrameResult& r) {
     cv::cvtColor(frame, canvas, cv::COLOR_BGR2RGB);
 
     if (r.faceFound) {
-        const cv::Scalar faceColor = r.geom.eyesValid
-            ? cv::Scalar(60, 180, 75) : cv::Scalar(200, 170, 40);
+        const cv::Scalar faceColor =
+            r.geom.eyesValid ? cv::Scalar(60, 180, 75) : cv::Scalar(200, 170, 40);
         cv::rectangle(canvas, r.faceRect, faceColor, 2);
         for (const cv::Rect& e : r.geom.eyeRects) {
             cv::rectangle(canvas, e,
-                          r.eyeOpenScore < 0 ? cv::Scalar(240, 180, 60) : r.eyesOpen ? cv::Scalar(60, 180, 75)
-                                     : cv::Scalar(220, 60, 60),
+                          r.eyeOpenScore < 0 ? cv::Scalar(240, 180, 60)
+                          : r.eyesOpen       ? cv::Scalar(60, 180, 75)
+                                             : cv::Scalar(220, 60, 60),
                           2);
         }
-        // 状态角标
-        const std::string tag = r.eyeOpenScore < 0 ? "EYE ROI" : r.eyesOpen ? "EYES OPEN" : "EYES CLOSED";
-        cv::putText(canvas, tag, {r.faceRect.x, std::max(20, r.faceRect.y - 8)},
-                    cv::FONT_HERSHEY_SIMPLEX, 0.55, faceColor, 2);
+        // 可选关键点
+        for (auto point : r.geom.points)
+            cv::circle(canvas, point, 1, {80, 230, 240}, -1);
     }
 
     // 深拷贝进 QImage：QImage 构造不拷贝像素，必须 copy() 保证
     // 跨线程投递后的生命周期安全（源 Mat 在本轮循环后即释放）
-    QImage img(canvas.data, canvas.cols, canvas.rows,
-               static_cast<qsizetype>(canvas.step), QImage::Format_RGB888);
+    QImage img(canvas.data, canvas.cols, canvas.rows, static_cast<qsizetype>(canvas.step),
+               QImage::Format_RGB888);
     return img.copy();
 }
 

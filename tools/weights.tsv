@@ -1,0 +1,6 @@
+name	sha256	url
+yunet.onnx	8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4	https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
+pfld_landmark.onnx	85d781e0c6484c6e07045998686651dc96a867957e8de4a9e8128ae6dd70ce34	https://raw.githubusercontent.com/yakhyo/face-landmark-detection/main/weights/pfld_landmark.onnx
+ocec_s.onnx	9a346a08b256ad70725044cd2aa582858e108c6f45d42a9c3415afc604ba9b64	https://github.com/PINTO0309/OCEC/releases/download/onnx/ocec_s.onnx
+yolov8n.onnx	e0bd17e5cb5aeccbb0cf89c9bf8b8425c5bf36f835ccd323dc8beeb235c9ce23	https://github.com/CVHub520/X-AnyLabeling/releases/download/v0.1.0/yolov8n.onnx
+yolov8n-pose.onnx	464d1265d08d157a6eff1e667eda343649df8aebc8b892b637f6f3744114db16	https://github.com/CVHub520/X-AnyLabeling/releases/download/v1.0.0/yolov8n-pose.onnx

@@ -23,14 +23,14 @@
 namespace fg {
 
 class FocusClassifier {
-public:
+  public:
     struct TrainReport {
-        bool   ok = false;
-        int    trainSamples = 0;
-        int    testSamples  = 0;
-        int    pcaDims      = 0;
-        double accuracy     = 0.0;   // 留出集准确率 [0,1]
-        std::string message;         // 失败原因或成功摘要
+        bool ok = false;
+        int trainSamples = 0;
+        int testSamples = 0;
+        int pcaDims = 0;
+        double accuracy = 0.0; // 留出集准确率 [0,1]
+        std::string message;   // 失败原因或成功摘要
     };
 
     // ---- 训练（耗时操作，调用方应放在后台线程执行）----
@@ -41,24 +41,23 @@ public:
     // ---- 推理（管线线程调用；未训练时返回 false 且不改动 outLabel）----
     bool predict(const cv::Mat& feature, int& outLabel) const;
 
-    bool isTrained() const noexcept { return trained_.load(); }
-    int  pcaDims()   const noexcept;
+    bool isTrained() const noexcept { return bool(snapshot()); }
+    int pcaDims() const noexcept;
 
     // ---- 持久化 ----
     bool save(const std::string& yamlPath) const;
     bool load(const std::string& yamlPath);
 
-private:
+  private:
     // 原子持有的模型快照：训练完成后一次性替换（线程安全的“热更新”）
     // predict 在管线线程高频调用，绝不能读到训练到一半的模型
     struct Model {
-        cv::PCA                pca;
-        cv::Ptr<cv::ml::SVM>   svm;
-        int                    dims = 0;
+        cv::PCA pca;
+        cv::Ptr<cv::ml::SVM> svm;
+        int dims = 0;
     };
     // C++20 std::atomic<std::shared_ptr>：训练线程发布、推理线程读取并发安全
     std::atomic<std::shared_ptr<const Model>> model_;
-    std::atomic_bool trained_{false};
 
     std::shared_ptr<const Model> snapshot() const { return model_.load(std::memory_order_acquire); }
 };

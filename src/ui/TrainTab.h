@@ -10,6 +10,7 @@
 #pragma once
 
 #include <QTimer>
+#include <array>
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QPushButton>
@@ -21,25 +22,34 @@ namespace fg {
 
 class TrainTab : public QWidget {
     Q_OBJECT
-public:
+  public:
     explicit TrainTab(FocusPipeline& pipe, QWidget* parent = nullptr);
 
     void closePreview();
-signals:
+  signals:
     void stopMonitoring();
-private slots:
-    void onCaptureToggled();          // 两个采集按钮互斥
+  private slots:
+    void onCaptureToggled(); // 两个采集按钮互斥
     void onTrainClicked();
     void onSamplesChanged(int openN, int closedN);
-    void onTrainFinished(bool ok, const QString& msg, double accuracy,
-                         int pcaDims);
+    void onTrainFinished(bool ok, const QString& msg, double accuracy, int pcaDims);
     void onClearSamples();
     void onLoadSamples();
     void onSaveSamples();
 
-private:
+  private:
     void updateCounts();
     void finishBatch(bool completed);
+    void calibrate();
+    void endCalibration(bool save);
+    void calibrationTick();
+    QTimer guide_;
+    QElapsedTimer guideTime_;
+    std::array<std::vector<std::array<float, 5>>, 5> readings_;
+    QPushButton* calibrateBtn_;
+    QPushButton* resetBtn_;
+    QLabel* guideLabel_;
+    int phase_ = -1;
     QTimer timer_;
     QElapsedTimer elapsed_;
     int mode_ = 0;
@@ -48,7 +58,7 @@ private:
     QPushButton* previewBtn_;
     QLabel* preview_;
     QLabel* status_;
-    QString dataDir() const;          // 样本文件所在目录
+    QString dataDir() const; // 样本文件所在目录
 
     FocusPipeline& pipe_;
     QPushButton* openBtn_;
@@ -57,9 +67,9 @@ private:
     QPushButton* loadBtn_;
     QPushButton* saveBtn_;
     QPushButton* trainBtn_;
-    QLabel*      countsLabel_;
-    QLabel*      resultLabel_;
-    QLabel*      hintLabel_;
+    QLabel* countsLabel_;
+    QLabel* resultLabel_;
+    QLabel* hintLabel_;
 };
 
 } // namespace fg

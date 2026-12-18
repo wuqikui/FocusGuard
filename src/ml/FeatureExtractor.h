@@ -18,10 +18,10 @@
 namespace fg {
 
 class FeatureExtractor {
-public:
+  public:
     static constexpr int kGridW = 24;
     static constexpr int kGridH = 12;
-    static constexpr int kDim   = kGridW * kGridH + kGridH + kGridW; // 324
+    static constexpr int kDim = kGridW * kGridH + kGridH + kGridW; // 324
 
     // 输入：眼部区域的灰度或 BGR 图；输出：1 x kDim 的 CV_32F 行向量
     // ROI 为空时返回空 Mat，调用方据此跳过

@@ -14,7 +14,7 @@ cmake_minimum_required(VERSION 3.21)
 #   fg_vision   人脸与眼部检测           -> fg_common
 #   fg_common   仅提供 src/ 头文件搜索路径（接口库）
 # ============================================================
-project(FocusGuard VERSION 2.0 LANGUAGES CXX)
+project(FocusGuard VERSION 3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,17 +30,21 @@ endif()
 
 # ------------------------------------------------------------
 # OpenCV 定位：默认使用本项目根目录下的 MinGW 本地构建产物
-# （opencv-build/，由 winpack 自带源码针对 MinGW 13 编译而来，
+# （build-opencv-dnn/，由 winpack 自带源码针对 MinGW 13 编译而来，
 #  与 Qt6 mingw_64 工具链 ABI 完全一致；官方 vc16 预编译包
 #  无法被 MinGW 链接，故不作为候选）
 # ------------------------------------------------------------
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/build-opencv-dnn/OpenCVConfig.cmake" AND
+   (NOT DEFINED CACHE{OpenCV_DIR} OR OpenCV_DIR STREQUAL "${CMAKE_CURRENT_SOURCE_DIR}/opencv-build"))
+    set(OpenCV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build-opencv-dnn" CACHE PATH "OpenCV with DNN" FORCE)
+endif()
 if(NOT DEFINED CACHE{OpenCV_DIR} AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/opencv-build/OpenCVConfig.cmake")
     set(OpenCV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/opencv-build"
         CACHE PATH "OpenCV MinGW 构建目录（含 OpenCVConfig.cmake）" FORCE)
 endif()
 
 find_package(OpenCV REQUIRED
-    COMPONENTS core imgproc imgcodecs videoio highgui objdetect ml)
+    COMPONENTS core imgproc imgcodecs videoio highgui objdetect ml dnn calib3d)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets)
 
 message(STATUS "OpenCV ${OpenCV_VERSION} -> ${OpenCV_DIR}")
@@ -53,6 +57,7 @@ add_library(fg_common INTERFACE)
 target_include_directories(fg_common INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 add_library(fg_vision STATIC
+    src/vision/DeepVision.cpp
     src/vision/FaceTracker.h
     src/vision/FaceTracker.cpp)
 target_link_libraries(fg_vision PUBLIC fg_common ${OpenCV_LIBS})
@@ -67,6 +72,8 @@ add_library(fg_ml STATIC
 target_link_libraries(fg_ml PUBLIC fg_common ${OpenCV_LIBS})
 
 add_library(fg_core STATIC
+    src/core/PreferencesStore.cpp
+    src/core/Behavior.cpp
     src/core/FocusTypes.h
     src/core/FrameQueue.h
     src/core/CaptureWorker.h
@@ -97,8 +104,8 @@ target_link_libraries(fg_store PUBLIC fg_core ${OpenCV_LIBS})
 # ------------------------------------------------------------
 # 应用可执行文件（ui/ 只组合，不含算法）
 # ------------------------------------------------------------
-qt_add_executable(FocusGuard WIN32
-    src/main.cpp
+add_library(fg_ui STATIC
+    src/ui/Settings.cpp
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
     src/ui/VideoView.h
@@ -113,7 +120,13 @@ qt_add_executable(FocusGuard WIN32
     src/ui/BenchTab.cpp
     src/ui/BenchTableModel.h
     src/ui/BenchTableModel.cpp)
-target_link_libraries(FocusGuard PRIVATE Qt6::Widgets fg_core fg_hpc fg_store)
+target_link_libraries(fg_ui PUBLIC Qt6::Widgets fg_core fg_hpc fg_store)
+qt_add_executable(FocusGuard WIN32 src/main.cpp)
+target_link_libraries(FocusGuard PRIVATE fg_ui)
+add_executable(fg_ui_check tests/ui_check.cpp)
+target_link_libraries(fg_ui_check PRIVATE fg_ui)
+add_test(NAME fg_ui_check COMMAND fg_ui_check)
+set_tests_properties(fg_ui_check PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
 # ------------------------------------------------------------
 # 单元测试：只覆盖无 GUI 依赖的纯逻辑
@@ -164,16 +177,29 @@ endif()
 
 # Optional offscreen test. No webcam or personal data is required.
 set(FG_TEST_PHOTO "" CACHE FILEPATH "Local frontal face photo for the preview test")
-if(FG_TEST_PHOTO)
-    add_executable(fg_preview_test tests/train_preview.cpp src/ui/TrainTab.cpp src/ui/TrainTab.h)
-    target_link_libraries(fg_preview_test PRIVATE Qt6::Widgets fg_core)
-    if(WIN32 AND TARGET Qt6::QOffscreenIntegrationPlugin)
-        add_custom_command(TARGET fg_preview_test POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:fg_preview_test>/platforms"
+if(WIN32 AND TARGET Qt6::QOffscreenIntegrationPlugin)
+    add_custom_command(TARGET fg_ui_check POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:fg_ui_check>/platforms"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "$<TARGET_FILE:Qt6::QOffscreenIntegrationPlugin>"
-                "$<TARGET_FILE_DIR:fg_preview_test>/platforms/")
-    endif()
+                "$<TARGET_FILE_DIR:fg_ui_check>/platforms/")
+endif()
+if(FG_TEST_PHOTO)
+    add_executable(fg_preview_test tests/train_preview.cpp)
+    target_link_libraries(fg_preview_test PRIVATE fg_ui)
     add_test(NAME fg_preview_test COMMAND fg_preview_test "${FG_TEST_PHOTO}")
     set_tests_properties(fg_preview_test PROPERTIES TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+foreach(model yunet pfld_landmark ocec_s yolov8n yolov8n-pose)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/models/${model}.onnx")
+        configure_file("models/${model}.onnx" "${FG_MODELS_DIR}/${model}.onnx" COPYONLY)
+    endif()
+endforeach()
+
+add_executable(fg_dnn_check tests/dnn_check.cpp)
+target_link_libraries(fg_dnn_check PRIVATE fg_vision)
+if(EXISTS "${FG_MODELS_DIR}/yolov8n-pose.onnx")
+    add_test(NAME fg_dnn_check COMMAND fg_dnn_check ${FG_TEST_PHOTO})
+    set_tests_properties(fg_dnn_check PROPERTIES TIMEOUT 30)
 endif()

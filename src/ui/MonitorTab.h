@@ -22,7 +22,7 @@ namespace fg {
 
 class MonitorTab : public QWidget {
     Q_OBJECT
-public:
+  public:
     explicit MonitorTab(FocusPipeline& pipe, QWidget* parent = nullptr);
 
     void stop() { streamBtn_->setChecked(false); }
@@ -31,32 +31,31 @@ public:
     int fatigueCount() const noexcept { return fatigueCount_; }
     int distractCount() const noexcept { return distractCount_; }
 
-signals:
+  signals:
     // 有新事件时通知主窗口（用于托盘提醒）
     void eventOccurred(int type, const QString& text);
 
-private slots:
-    void toggleStream();                              // 开始/停止
-    void onPreview(const QImage& img, bool faceFound,
-                   bool eyesOpen, float focus);
+  private slots:
+    void toggleStream(); // 开始/停止
+    void onPreview(const QImage& img, bool faceFound, bool eyesOpen, float focus);
     void onEvent(int type, qint64 tsMs, double detail);
     void onCameraError(const QString& msg);
-    void refreshChart();                              // 定时刷新曲线
+    void refreshChart(); // 定时刷新曲线
 
-private:
+  private:
     void appendEventLine(const QString& text, const QColor& color);
 
     FocusPipeline& pipe_;
-    VideoView*  video_;
+    VideoView* video_;
     FocusChart* chart_;
     QListWidget* eventList_;
     QPushButton* streamBtn_;
-    QTimer*      chartTimer_;
+    QTimer* chartTimer_;
 
     bool running_ = false;
-    int  awayCount_ = 0;
-    int  fatigueCount_ = 0;
-    int  distractCount_ = 0;
+    int awayCount_ = 0;
+    int fatigueCount_ = 0;
+    int distractCount_ = 0;
 };
 
 } // namespace fg

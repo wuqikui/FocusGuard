@@ -14,23 +14,22 @@ namespace fg {
 
 class VideoView : public QWidget {
     Q_OBJECT
-public:
+  public:
     explicit VideoView(QWidget* parent = nullptr);
 
     // 更新待显示帧（隐式共享，拷贝开销极小）
-    void setFrame(const QImage& img, bool faceFound, bool eyesOpen,
-                  float focusScore);
+    void setFrame(const QImage& img, bool faceFound, bool eyesOpen, float focusScore);
 
     void setPlaceholderText(const QString& text);
 
-protected:
+  protected:
     void paintEvent(QPaintEvent* event) override;
 
-private:
+  private:
     QImage frame_;
-    bool   faceFound_ = false;
-    bool   eyesOpen_  = true;
-    float  focusScore_ = 0.0f;
+    bool faceFound_ = false;
+    bool eyesOpen_ = true;
+    float focusScore_ = 0.0f;
     QString placeholder_;
 };
 

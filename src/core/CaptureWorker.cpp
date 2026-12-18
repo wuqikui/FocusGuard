@@ -12,7 +12,8 @@ using namespace std::chrono_literals;
 namespace fg {
 
 CaptureWorker::CaptureWorker(FrameQueue& queue, int cameraIndex, ErrorCallback onError)
-    : queue_(queue), cameraIndex_(cameraIndex), onError_(std::move(onError)) {}
+    : queue_(queue), cameraIndex_(cameraIndex), onError_(std::move(onError)) {
+}
 
 CaptureWorker::~CaptureWorker() {
     stop();
@@ -22,18 +23,16 @@ void CaptureWorker::start() {
     if (running_.exchange(true)) {
         return; // 已在运行，幂等保护
     }
-    stopFps_.store(false);
+    fps_.store(0);
     thread_ = std::jthread([this](std::stop_token st) { run(std::move(st)); });
 }
 
 void CaptureWorker::stop() noexcept {
-    if (!running_.exchange(false)) {
-        return;
-    }
-    stopFps_.store(true);
+    // 打开失败时 running_ 已复位，但线程仍需回收。
     if (thread_.joinable()) {
         thread_.request_stop();
         thread_.join();
+        queue_.clear();
     }
 }
 
@@ -43,7 +42,8 @@ void CaptureWorker::run(std::stop_token st) try {
     // 且完全不依赖 FFmpeg 等第三方运行库（离线可运行的关键）
     // --------------------------------------------------------
     cv::VideoCapture cap(cameraIndex_, cv::CAP_DSHOW);
-    if (!cap.isOpened()) cap.open(cameraIndex_, cv::CAP_ANY);
+    if (!cap.isOpened())
+        cap.open(cameraIndex_, cv::CAP_ANY);
     if (!cap.isOpened()) {
         if (onError_) {
             onError_("无法打开摄像头（索引 " + std::to_string(cameraIndex_) +
@@ -60,9 +60,9 @@ void CaptureWorker::run(std::stop_token st) try {
     cap.set(cv::CAP_PROP_FPS, 30);
 
     // 帧率统计：滚动计数器，每秒刷新一次实测值
-    int    frameCount = 0;
-    auto   windowStart = std::chrono::steady_clock::now();
-    int    consecutiveFailures = 0;   // 连续读取失败计数
+    int frameCount = 0;
+    auto windowStart = std::chrono::steady_clock::now();
+    int consecutiveFailures = 0; // 连续读取失败计数
 
     while (!st.stop_requested()) {
         auto frame = std::make_shared<cv::Mat>();
@@ -85,9 +85,8 @@ void CaptureWorker::run(std::stop_token st) try {
         // ---- 帧率统计 ----
         ++frameCount;
         auto now = std::chrono::steady_clock::now();
-        if (stopFps_.load() || now - windowStart >= 1s) {
-            const double secs =
-                std::chrono::duration<double>(now - windowStart).count();
+        if (now - windowStart >= 1s) {
+            const double secs = std::chrono::duration<double>(now - windowStart).count();
             if (secs > 0.01) {
                 fps_.store(frameCount / secs, std::memory_order_relaxed);
             }
@@ -100,7 +99,8 @@ void CaptureWorker::run(std::stop_token st) try {
     queue_.clear();
     running_.store(false);
 } catch (const cv::Exception& e) {
-    if (!st.stop_requested() && onError_) onError_(std::string("摄像头异常：") + e.what());
+    if (!st.stop_requested() && onError_)
+        onError_(std::string("摄像头异常：") + e.what());
     running_.store(false);
 }
 

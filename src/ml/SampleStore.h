@@ -13,30 +13,32 @@
 namespace fg {
 
 class SampleStore {
-public:
+  public:
     // 追加一条样本（特征为 1 x d 行向量）
     void add(const cv::Mat& feature, int label);
 
-    void clear() { samples_.release(); labels_.release(); count_ = 0; }
+    void clear() {
+        samples_.release();
+        labels_.release();
+    }
 
-    int  count()  const noexcept { return count_; }
-    int  countOf(int label) const noexcept;         // 某类样本数量
-    bool readyToTrain() const noexcept;             // 两类样本均达到下限
-    int  featureDim() const noexcept { return samples_.cols; }
+    int count() const noexcept { return samples_.rows; }
+    int countOf(int label) const noexcept; // 某类样本数量
+    bool readyToTrain() const noexcept;    // 两类样本均达到下限
+    int featureDim() const noexcept { return samples_.cols; }
 
     // 访问内部矩阵（只读，供训练器使用）
     const cv::Mat& samples() const noexcept { return samples_; }
-    const cv::Mat& labels()  const noexcept { return labels_; }
+    const cv::Mat& labels() const noexcept { return labels_; }
 
-    bool save(const std::string& yamlPath) const;   // 覆盖保存
-    bool load(const std::string& yamlPath);         // 载入（追加到现有数据前清空）
+    bool save(const std::string& yamlPath) const; // 覆盖保存
+    bool load(const std::string& yamlPath);       // 载入（追加到现有数据前清空）
 
-    static constexpr int kMinPerClass = 24;         // 训练最低样本量/类
+    static constexpr int kMinPerClass = 24; // 训练最低样本量/类
 
-private:
-    cv::Mat samples_;   // N x d，逐行累积
-    cv::Mat labels_;    // N x 1，CV_16S
-    int     count_ = 0;
+  private:
+    cv::Mat samples_; // N x d，逐行累积
+    cv::Mat labels_;  // N x 1，CV_16S
 };
 
 } // namespace fg

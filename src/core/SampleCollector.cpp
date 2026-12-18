@@ -6,7 +6,8 @@
 
 namespace fg {
 
-SampleCollector::SampleCollector(QObject* parent) : QObject(parent) {}
+SampleCollector::SampleCollector(QObject* parent) : QObject(parent) {
+}
 
 void SampleCollector::collect(const GeomFeatures& geom, const cv::Mat& frame,
                               const FeatureExtractor& extractor) {
@@ -14,6 +15,9 @@ void SampleCollector::collect(const GeomFeatures& geom, const cv::Mat& frame,
     if (mode < 1 || mode > 2 || !geom.faceValid || !geom.usableEyes || geom.eyeRects.size() < 2) {
         return;
     }
+    for (const auto& roi : geom.eyeRects)
+        if (roi.empty() || (roi & cv::Rect(0, 0, frame.cols, frame.rows)) != roi)
+            return;
     // 特征提取放在锁外：耗时操作不扩大临界区
     const cv::Mat f1 = extractor.extract(frame(geom.eyeRects[0]));
     const cv::Mat f2 = extractor.extract(frame(geom.eyeRects[1]));
@@ -24,7 +28,8 @@ void SampleCollector::collect(const GeomFeatures& geom, const cv::Mat& frame,
     int openN = 0, closedN = 0;
     {
         std::lock_guard lock(mutex_);
-        if (mode_.load() != mode) return;
+        if (mode_.load() != mode)
+            return;
         store_.add(f1, label);
         store_.add(f2, label);
         openN = store_.countOf(0);
@@ -38,25 +43,17 @@ int SampleCollector::countOf(int label) const {
     return store_.countOf(label);
 }
 
-cv::Mat SampleCollector::featuresSnapshot() const {
+std::pair<cv::Mat, cv::Mat> SampleCollector::snapshot() const {
     std::lock_guard lock(mutex_);
-    return store_.samples().clone();
-}
-
-cv::Mat SampleCollector::labelsSnapshot() const {
-    std::lock_guard lock(mutex_);
-    return store_.labels().clone();
+    return {store_.samples().clone(), store_.labels().clone()};
 }
 
 void SampleCollector::clear() {
-    int openN = 0, closedN = 0;
     {
         std::lock_guard lock(mutex_);
         store_.clear();
-        openN = store_.countOf(0);
-        closedN = store_.countOf(1);
     }
-    emit samplesChanged(openN, closedN);
+    emit samplesChanged(0, 0);
 }
 
 bool SampleCollector::save(const std::string& path) const {
@@ -65,22 +62,16 @@ bool SampleCollector::save(const std::string& path) const {
 }
 
 bool SampleCollector::load(const std::string& path) {
-    int openN = 0, closedN = 0;
-    bool ok = false;
+    SampleStore candidate;
+    if (!candidate.load(path) || candidate.featureDim() != FeatureExtractor::kDim)
+        return false;
+    int open = candidate.countOf(0), closed = candidate.countOf(1);
     {
         std::lock_guard lock(mutex_);
-        SampleStore candidate;
-        ok = candidate.load(path) && candidate.featureDim() == FeatureExtractor::kDim;
-        if (ok) store_ = std::move(candidate);
-        if (ok) {
-            openN = store_.countOf(0);
-            closedN = store_.countOf(1);
-        }
+        store_ = std::move(candidate);
     }
-    if (ok) {
-        emit samplesChanged(openN, closedN);
-    }
-    return ok;
+    emit samplesChanged(open, closed);
+    return true;
 }
 
 } // namespace fg

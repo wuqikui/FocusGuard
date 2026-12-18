@@ -26,7 +26,7 @@ namespace fg {
 
 class TrainingController : public QObject {
     Q_OBJECT
-public:
+  public:
     explicit TrainingController(QObject* parent = nullptr);
     ~TrainingController() override;
 
@@ -37,17 +37,15 @@ public:
 
     // 后台训练：特征/标签为调用方提供的快照副本（内部不共享），
     // 训练成功后由本控制器持久化模型到 modelPath
-    void trainAsync(cv::Mat features, cv::Mat labels,
-                    FocusClassifier& classifier, std::string modelPath);
+    void trainAsync(cv::Mat features, cv::Mat labels, FocusClassifier& classifier,
+                    std::string modelPath);
 
-signals:
+  signals:
     // 由训练线程发出，Qt 自动队列投递到 UI 线程
-    void trainFinished(bool ok, const QString& message, double accuracy,
-                       int pcaDims);
+    void trainFinished(bool ok, const QString& message, double accuracy, int pcaDims);
 
-private:
-    void runTrain(cv::Mat features, cv::Mat labels,
-                  FocusClassifier* classifier, std::string modelPath);
+  private:
+    void runTrain(cv::Mat features, cv::Mat labels, FocusClassifier* classifier, std::string modelPath);
 
     std::jthread thread_;
     std::atomic_bool training_{false};

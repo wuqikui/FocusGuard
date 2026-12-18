@@ -15,9 +15,9 @@
 namespace fg {
 
 namespace {
-constexpr int   kSpecBins   = 64;  // 频谱分辨率（点数即 DFT 长度）
-constexpr float kScoreMax   = 100.0f;
-constexpr int   kTimeSpanMs = 3 * 60 * 1000; // 时域视图窗口：3 分钟
+constexpr int kSpecBins = 64; // 频谱分辨率（点数即 DFT 长度）
+constexpr float kScoreMax = 100.0f;
+constexpr int kTimeSpanMs = 3 * 60 * 1000; // 时域视图窗口：3 分钟
 } // namespace
 
 FocusChart::FocusChart(QWidget* parent) : QWidget(parent) {
@@ -27,7 +27,7 @@ FocusChart::FocusChart(QWidget* parent) : QWidget(parent) {
 void FocusChart::updateData(std::vector<FocusLogic::SeriesPoint> series,
                             std::vector<FocusLogic::MinuteStat> minutes) {
     const bool minutesChanged = minutes.size() != minutes_.size();
-    series_  = std::move(series);
+    series_ = std::move(series);
     minutes_ = std::move(minutes);
     if (minutesChanged) {
         computeSpectrum();
@@ -47,8 +47,7 @@ void FocusChart::computeSpectrum() {
     spectrumPeakHz_ = 0.0;
     spectrumNote_.clear();
     if (minutes_.size() < kSpecBins) {
-        spectrumNote_ = QStringLiteral("至少 %1 分钟数据后显示频谱")
-                            .arg(kSpecBins);
+        spectrumNote_ = QStringLiteral("至少 %1 分钟数据后显示频谱").arg(kSpecBins);
         return;
     }
 
@@ -87,9 +86,8 @@ void FocusChart::computeSpectrum() {
     // 频率分辨率 = 1 / 总时长（分钟），主峰频率即每分钟波动次数
     spectrumPeakHz_ = static_cast<double>(peakBin) / kSpecBins;
     const double periodMin = 1.0 / std::max(spectrumPeakHz_, 1e-9);
-    spectrumNote_ = QStringLiteral("主波动周期约 %1 分钟（%2 分钟窗口）")
-                        .arg(periodMin, 0, 'f', 1)
-                        .arg(kSpecBins);
+    spectrumNote_ =
+        QStringLiteral("主波动周期约 %1 分钟（%2 分钟窗口）").arg(periodMin, 0, 'f', 1).arg(kSpecBins);
 }
 
 // ---------------- 绘制 ----------------
@@ -127,17 +125,15 @@ void FocusChart::drawTimeline(QPainter& p, const QRectF& area) {
         const double y = area.top() + area.height() * i / 4.0;
         p.drawLine(QPointF(area.left(), y), QPointF(area.right(), y));
     }
-    p.setPen(QColor(110, 110, 120));
-    p.drawText(area.adjusted(-40, 0, 0, 0).adjusted(0, -4, 0, 0),
-               Qt::AlignLeft | Qt::AlignTop, QStringLiteral("100"));
-    p.drawText(area.adjusted(-40, 0, 0, 0),
-               Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("50"));
-    p.drawText(area.adjusted(-40, 0, 0, 0),
-               Qt::AlignLeft | Qt::AlignBottom, QStringLiteral("0"));
+    p.setPen(QColor(166, 181, 197));
+    p.drawText(area.adjusted(-40, 0, 0, 0).adjusted(0, -4, 0, 0), Qt::AlignLeft | Qt::AlignTop,
+               QStringLiteral("100"));
+    p.drawText(area.adjusted(-40, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("50"));
+    p.drawText(area.adjusted(-40, 0, 0, 0), Qt::AlignLeft | Qt::AlignBottom, QStringLiteral("0"));
 
     if (series_.size() < 2) {
-        p.setPen(QColor(110, 110, 120));
-        p.drawText(area, Qt::AlignCenter, QStringLiteral("等待有效评分 · 需训练眼态模型"));
+        p.setPen(QColor(166, 181, 197));
+        p.drawText(area, Qt::AlignCenter, QStringLiteral("等待有效眼态数据"));
         return;
     }
 
@@ -150,10 +146,9 @@ void FocusChart::drawTimeline(QPainter& p, const QRectF& area) {
         if (tMs < tStart) {
             continue;
         }
-        const double x = area.left() + area.width() *
-            static_cast<double>(tMs - tStart) / kTimeSpanMs;
-        const double y = area.bottom() - area.height() *
-            std::clamp<double>(score, 0.0, kScoreMax) / kScoreMax;
+        const double x = area.left() + area.width() * static_cast<double>(tMs - tStart) / kTimeSpanMs;
+        const double y =
+            area.bottom() - area.height() * std::clamp<double>(score, 0.0, kScoreMax) / kScoreMax;
         if (!previous || tMs - previous > 1000) {
             path.moveTo(x, y);
         } else {
@@ -173,13 +168,13 @@ void FocusChart::drawTimeline(QPainter& p, const QRectF& area) {
 
 void FocusChart::drawSpectrum(QPainter& p, const QRectF& area) {
     if (spectrum_.empty()) {
-        p.setPen(QColor(110, 110, 120));
+        p.setPen(QColor(166, 181, 197));
         p.drawText(area, Qt::AlignCenter, spectrumNote_);
         return;
     }
     const double maxMag = *std::max_element(spectrum_.begin(), spectrum_.end());
     if (maxMag <= 1e-9) {
-        p.setPen(QColor(110, 110, 120));
+        p.setPen(QColor(166, 181, 197));
         p.drawText(area, Qt::AlignCenter, QStringLiteral("信号平稳，无明显周期"));
         return;
     }
@@ -197,8 +192,7 @@ void FocusChart::drawSpectrum(QPainter& p, const QRectF& area) {
     // 标注主峰
     if (spectrumPeakHz_ > 0) {
         p.setPen(QColor(150, 200, 255));
-        p.drawText(area.adjusted(0, -16, 0, 0), Qt::AlignRight | Qt::AlignBottom,
-                   spectrumNote_);
+        p.drawText(area.adjusted(0, -16, 0, 0), Qt::AlignRight | Qt::AlignBottom, spectrumNote_);
     }
 }
 

@@ -22,10 +22,10 @@
 namespace fg {
 
 class FrameQueue {
-public:
+  public:
     using FramePtr = std::shared_ptr<const cv::Mat>;
 
-    explicit FrameQueue(std::size_t capacity = 4) : capacity_(capacity) {}
+    explicit FrameQueue(std::size_t capacity = 4) : capacity_(capacity ? capacity : 1) {}
 
     // 阻塞入队；队列满时丢弃最旧帧以保证最新帧优先（返回是否丢弃）
     bool push(FramePtr frame) {
@@ -48,6 +48,8 @@ public:
         if (!cv_.wait(lock, st, [this] { return !queue_.empty(); })) {
             return nullptr; // 停机请求：队列仍为空
         }
+        if (st.stop_requested())
+            return nullptr;
         FramePtr f = std::move(queue_.front());
         queue_.pop_front();
         return f;
@@ -59,7 +61,7 @@ public:
         queue_.clear();
     }
 
-private:
+  private:
     std::size_t capacity_;
     std::deque<FramePtr> queue_;
     mutable std::mutex mutex_;
